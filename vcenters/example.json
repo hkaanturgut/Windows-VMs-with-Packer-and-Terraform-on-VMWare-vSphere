@@ -1,0 +1,15 @@
+{
+  "vsphere_server": "vcenter01.example.com",
+  "vsphere_allow_unverified_ssl": false,
+  "datacenter": "DC01",
+  "cluster": "Cluster01",
+  "datastore": "Datastore01",
+  "network": "VM Network",
+  "template_folder": "Templates",
+  "template_name": "Win2025-Datacenter-Template",
+  "iso_path": "[Datastore01] ISO/windows-server-2025.iso",
+  "guest_os_type": "windows2022srvNext_64Guest",
+  "firmware": "efi-secure",
+  "windows_image_name": "Windows Server 2025 SERVERDATACENTER",
+  "windows_time_zone": "UTC"
+}

@@ -1,85 +1,35 @@
-name: Build and Deploy Packer Image
+name: Build Windows Server 2025 templates
 
 on:
   workflow_dispatch:
     inputs:
-      os_type:
-        description: 'Select OS and version'
+      vcenter:
+        description: "Settings file name in vcenters/ (without .json), or all"
         required: true
-        default: 'windows-2022'
-        type: choice
-        options:
-          - windows-2022
+        default: all
+      replace_template:
+        description: "Delete and replace an existing template?"
+        type: boolean
+        default: false
 
 jobs:
-  packer-build:
+  build:
     runs-on: ["self-hosted", "Windows"]
-
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Check for Packer installation (Windows)
-        shell: powershell
-        run: |
-          packer --version
-
-      - name: Set image variables
-        id: set_vars_windows
-        shell: powershell
-        run: |
-          $OS_TYPE = "${{ github.event.inputs.os_type }}"
-          $VERSION = $OS_TYPE -replace 'windows-',''
-          Write-Output "PACKER_FILE=packer-vsphere/windows/windows$VERSION.pkr.hcl" | Out-File -FilePath $env:GITHUB_ENV -Append
-          Write-Output "VAR_FILES=packer-vsphere/windows/windows$VERSION.auto.pkrvars.hcl" | Out-File -FilePath $env:GITHUB_ENV -Append
-
-      - name: Debug file existence
-        shell: powershell
-        run: |
-          Write-Host "Listing files in packer-vsphere/windows:"
-          Get-ChildItem -Recurse packer-vsphere\windows
-          Write-Host "\nFirst 20 lines of template file ($env:PACKER_FILE):"
-          if (Test-Path $env:PACKER_FILE) {
-            Get-Content $env:PACKER_FILE -First 20
-          } else {
-            Write-Host "Template file not found!"
-          }
-          Write-Host "\nFirst 20 lines of var-file ($env:VAR_FILES):"
-          if (Test-Path $env:VAR_FILES) {
-            Get-Content $env:VAR_FILES -First 20
-          } else {
-            Write-Host "Var-file not found!"
-          }
-          
-      - name: Build Packer image
+      # Passwordless sign-in to Azure (OIDC). No secrets are stored in GitHub.
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Build
         shell: powershell
         env:
-          VSPHERE_USER: ${{ secrets.VSPHERE_USER }}
-          VSPHERE_PASSWORD: ${{ secrets.VSPHERE_PASSWORD }}
-          VSPHERE_SERVER: ${{ secrets.VSPHERE_SERVER }}
-          WINADMIN_PASSWORD: ${{ secrets.WINADMIN_PASSWORD }}
-        run: |
-          $packerArgs = @('build', '-force')
-
-          # var-file(s)
-          if ($env:VAR_FILES) {
-            foreach ($file in $env:VAR_FILES.Split(" ")) {
-              if ($file) { $packerArgs += @('-var-file', $file) }
-            }
-          }
-
-          # IMPORTANT: -var must be two args: -var "key=value"
-          $packerArgs += @('-var', "vsphere-user=$env:VSPHERE_USER")
-          $packerArgs += @('-var', "vsphere-password=$env:VSPHERE_PASSWORD")
-          $packerArgs += @('-var', "vsphere-server=$env:VSPHERE_SERVER")
-          $packerArgs += @('-var', "winadmin-password=$env:WINADMIN_PASSWORD")
-
-          # Template file
-          $packerArgs += $env:PACKER_FILE
-
-          Write-Host "Running: packer init $env:PACKER_FILE"
-          packer init $env:PACKER_FILE
-
-          Write-Host "Running: packer $($packerArgs -join ' ')"
-          & packer @packerArgs
-
+          VCENTER: ${{ inputs.vcenter }}
+          REPLACE: ${{ inputs.replace_template }}
+        run: ./scripts/Build-Template.ps1 -VCenter $env:VCENTER -ReplaceTemplate:($env:REPLACE -eq 'true')
